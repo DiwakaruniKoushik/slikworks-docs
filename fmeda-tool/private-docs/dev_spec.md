@@ -1,11 +1,6 @@
 # MVP Dev Spec
 
-**Note:** Unless specified as ("Optional"), then it is a required field.
-
-* The program must be able to save multiple FMEDAs.
-* Each FMEDA consists of the following components:
-
-## Inputs
+## Inputs are:
 
 ### Name of FMEDA
 
@@ -83,8 +78,6 @@ There are 2 types of columns:
     * Failure rate/FIT
         * If platform-supported mapping, then it is calculated deterministically
         * If `Component Type` was specified by the user, then given by user
-    * Safety-related component to be considered in calculations?
-        * `True` by default 
     * Failure mode
         * If platform-supported mapping, then it is found using Look-Up Table (LUT)
         * If `Component Type` was specified by the user, then given by user
@@ -170,9 +163,70 @@ Sum of `Residual or Single-Point Failure Rate` column
 ### Latent Failure Rate
 Sum of `Latent or Multi-Point Failure Rate/FIT` column
 
----
 
-# The Process of Performing a FMEDA: LLM Reasoning Dive
+# Technical Architecture
+- Python
+    - uv for code management
+- Ollama for AI 
+    - Start with gpt-oss:20b because people prefer it for STEM tasks.
+- Pandas for Excel manipulation
+- Streamlit for Frontend
+- Docker for containerization
+
+# Technical Requirements
+- Ability to add FMEDA Name and Description, choosing Reliability Prediction Standard (limited to IEC 62380 for MVP), and Mission Profile
+- Supporting "Automotive - Motor Control" Mission Profile
+- Supporting "Automotive - Passenger Compartment" Mission Profile
+- Ability to add custom Mission Profiles
+- Ability to save custom Mission Profiles
+- Ability to fill out all Default Columns of FMEDA table
+- Ability to add new columns (for manual edits) to FMEDA table
+- Ability to upload Netlist (.net) file
+- Ability to process Netlist file to understand the connections between various components
+- Ability to describe what the circuit's task(s) are
+- Ability to describe the subcircuits and the role it plays to ensure that the circuit's task(s) are performed
+- Ability to show areas of Netlist file that needs information vs. what has been successfully processed
+- Ability for user to edit Netlist file's component information (i.e.: Component Type, Failure Modes and each Failure Mode Distribution)
+- Ability to input Safety Effects (i.e.: Safety Requirements)
+- Ability to input Safety Mechanisms (i.e.: Safety Measures)
+- Ability for user to manually input FIT
+- Ability to calculate FIT for: [Default] Low power transistors
+- Ability to calculate FIT for: Power transistors
+- Ability to calculate FIT for: [Default] Fixed plastic, paper, dielectric capacitors - Radio interference suppression capacitors (plastic, paper)
+- Ability to calculate FIT for: Fixed ceramic dielectric capacitors - Defined temperature coefficient - Class I
+- Ability to calculate FIT for: Fixed ceramic dielectric capacitors - Non defined temperature coefficient - Class II - Radio interference supression capacitors (Ceramic, class II)
+- Ability to calculate FIT for: Tantalum capacitors, solid electrolyte
+- Ability to calculate FIT for: Aluminum, non-solid electrolyte capactiros - Life expectancy
+- Ability to calculate FIT for: Aluminum electrolytic capacitor, solid electrolyte
+- Ability to calculate FIT for: Aluminum electrolytic capacitor, polymer electrolyte
+- Ability to calculate FIT for: Variable ceramic capacitors, disks (Dielectric ceramic)
+- Ability to calculate FIT for: [Default] Fixed, low dissipation film resistors - High stability (rs), general purpose (rc), "minimelf"
+- Ability to calculate FIT for: Hot molded carbon composition, fixed resistors
+- Ability to calculate FIT for: Fixed, high dissipation film resistors
+- Ability to calculate FIT for: Low dissipation wirewound resistors
+- Ability to calculate FIT for: High dissipation wirewound resistors
+- Ability to calculate FIT for: Fixed, low dissipation surface mounting resistors and resistive array
+- Ability to calculate FIT for: Inductors and transformers
+- FMEDA AI: Finding why failure mode happens for a given component
+- FMEDA AI: Give a description of the effect on the circuit as to what happens if failure mode happened to the component
+- FMEDA AI: Find the efficacy of preventing failure mode of component or detect the effect of failure mode given Safety Mechanism
+- FMEDA AI: Find why safety mechanism might fail given the circuit
+- FMEDA AI: Find the efficacy of the safety mechanism which prevents the safety mechanism that prevents the failure mode of the component from violating the safety requirement or detecting the effect of failure mode from failing
+- Display Total Failure Rate
+- Display Single-Point Failure Rate
+- Display Latent Failure Rate
+- Ability to save FMEDA table
+- Ability to edit FMEDA table
+- Ability to filter FMEDA table
+- Ability to export FMEDA table to Excel
+
+# Open Questions
+- How do we create persistent storage for the app? When the user closes the app and reopens it, they should be able to see earlier FMEDA files generated and interact with them
+- Cannot calculate $\Delta{T_j}$ (needed for on/off phases) organically for:
+    - Transistors: Need to ask user for the value after uploading the schematic.
+- What software architecture should I use? (i.e: MVC, MVVC, etc.)
+
+# Performing a FMEDA: LLM Reasoning Pseudocode
 
 ```python
 
@@ -192,7 +246,7 @@ for component in components:
         component_info = {
             component_name, 
             component_type,
-            # TODO: Is I/O info necessary if I know which nodes the component impacts?
+            # TODO: Is I/O info necessary if I know which nodes the component impacts? Perhaps the 'nodes the component is part of' is the I/O information that is needed, making this redundant
             input_output_information,
             nodes_component_part_of,
             list_of_subcircuits_node_part_of,
@@ -203,7 +257,7 @@ for component in components:
         for failure_mode in component.failure_modes:
 
             # Find the failure cause (Col. 7)
-            failure_cause = LLM(f"Give only one short reason why {failure_mode} happens for given component {component_info[component_type]}")
+            failure_cause = LLM(f"Give one short reason why {failure_mode} happens for given component: {component_info[component_type]}")
 
             # Find the effect of the failure mode
             effect_of_failure_mode = LLM(f"Give one short description of the effect on the {circuit_info} as to what happens if {failure_mode} happens given {component_info}")
@@ -239,7 +293,7 @@ for component in components:
 
                         # For every safety mechanism available
                         for safety_mechanism in safety_mechanisms:
-                            failure_mode_coverage = LLM(f"Given the ability of {safety_mechanism}, what's the efficacy of it (i.e.: must be 0%, 60%, 80%, 90% based on ISO 26262) that it prevents {safety_mechanism_allowing_to_prevent_failure_mode_from_violating_the_safety_goal} from failing given the {failure_mode} applies to {component_info} and that {failure_mode} violates the {safety_requirement}?")
+                            failure_mode_coverage = LLM(f"Given the ability of {safety_mechanism}, what's the efficacy of it (i.e.: must be 0%, 60%, 80%, 90% based on ISO 26262) that it prevents the safety mechanism:{safety_mechanism_allowing_to_prevent_failure_mode_from_violating_the_safety_goal} which prevents the {failure_mode} of {component_info} from violating the {safety_requirement} or detect the {effect_of_failure_mode} from failing")
                             dict_safety_mechanism_failing_given_failure_mode[safety_mechanism] = failure_mode_coverage
 
                         # If all the safety mechanisms fail to provide any failure mode coverage for latent situations, then set the appropriate column to "None"
@@ -268,47 +322,6 @@ for component in components:
         
 ```
 
-- For each component
-    - If "Safety related component to be considered in calculations" is `True`:
-        - Set the Component Info: Take current component and describe the part exactly and its input and output in relation to the circuit (this is found from netlist)
-        - Look at the "Failure mode" and reason why that failure may be caused given the Component Info (This fills in `Failure cause`).
-        - If "Failure mode has potential to violate safety requirement in absense of safety mechanism" is `True`
-            - Find out which Safety Mechanism allowed it to prevent the failure mode from violating the Safety Requirement (This fills in `Safety mechanism allowing to prevent the failure mode from violating the safety goal`)
-                - Choose the efficacy of the coverage (This fills in `Failure mode coverage w.r.t. violation of safety goal`)
-                    - Must be 60%, 90%, 99% based on ISO 26262
-                - Look at "Description of the role of the component (if subcircuit)" + "Description of what the entire circuit diagram is doing" + why `Safety mechanism allowing to prevent the failure mode from violating the safety goal` may fail (This fills in `Failure cause for failure of safety mechanism`).
-                    - Reason IF one Safety Mechanism allows it to prevent the Safety Mechanism from failing (This fills in `Safety mechanism allowing to prevent the failure mode from being latent`)
-                        - Choose the efficacy of the coverage (This fills in `Failure mode coverage w.r.t. latent failures`)
-                            - Must be 60%, 80%, 90% based on ISO 26262
-            - Reason the effect of the failure mode using the Component Info + Failure mode + Description of the role of the component (if subcircuit) + Description of what the entire circuit diagram is doing (This fills in `Effect of Failure Mode`)
-            - Reason which one Safety Mechanism allows it to prevent the failure mode from violating the Safety Requirement (This fills in `Safety mechanism allowing to prevent the failure mode from violating the safety goal`)
-                    - If NO Safety Mechanism allows it to prevent the Safety Mechanism from failing 
-                        - Choose the efficacy of the coverage (This fills in `Failure mode coverage w.r.t. latent failures`)
-                            - Must be 0% based on ISO 26262
-            - If NO Safety Mechanism allows it to prevent the failure mode from violating the Safety Requirement 
-                - Choose the efficacy of the coverage (This fills in `Failure mode coverage w.r.t. violation of safety goal`)
-                    - Must be 0% based on ISO 26262
-    - If "Safety related component to be considered in calculations" is `False`:
-        - Continue to the next component
-
-# Technical Architecture
-- Python
-    - uv for code management
-- Ollama for AI 
-    - Start with gpt-oss:20b because people prefer it for STEM tasks.
-- Pandas for Excel manipulation
-- Streamlit for Frontend
-- Docker for containerization
-## Questions
-- How do we create persistent storage for the app? When the user closes the app and reopens it, they should be able to see earlier FMEDA files generated and interact with them
-- Cannot calculate $\Delta{T_j}$ (needed for on/off phases) organically for:
-    - Transistors: Need to ask user for the value after uploading the schematic.
-- What software architecture should I use? (i.e: MVC, MVVC, etc.)
-
-
-# P1
-- After generating a FMEDA, there should be a shareable link that enables up to 5 people working on the same file.
-- Log history of changes made (i.e.: simple version control)
 
 # User Flow
 
@@ -402,7 +415,6 @@ for component in components:
     - By default: Selection for which component to view FMEDA for
 - Table with all the columns as selected in Page 1 with the option to edit any values and save that.
     - Option to export to Excel
-
 
 ---
 
