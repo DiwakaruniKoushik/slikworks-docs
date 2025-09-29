@@ -1,2 +1,5 @@
 # Ignore dev-specific todos
 todo.md
+
+# Ignore in-progress dev spec file
+dev_spec.md

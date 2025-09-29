@@ -2,7 +2,7 @@
 
 ## Summary
 
-We are building an automated FMEDA (Failure Mode Effects and Diagnostic Analysis) tool for functional safety analysis in automotive and robotics systems. This tool transforms a traditionally manual, labor-intensive process into an automated workflow by combining circuit analysis, reliability calculations per IEC 62380, and AI-powered reasoning to generate comprehensive safety analysis documentation compliant with ISO 26262.
+We are building an automated FMEDA (Failure Mode Effects and Diagnostic Analysis) tool for functional safety analysis in automotive and robotics systems. This tool transforms a traditionally manual, labor-intensive process into an automated workflow by combining circuit analysis, reliability calculations per IEC 62380, and AI-powered reasoning to generate comprehensive safety analysis documentation compliant with ISO 26262. The FMEDA is performed for every safety goal.
 
 ## Problem Statement
 
@@ -135,26 +135,28 @@ class FMEDAProcessor:
         # 1. Parse netlist to extract components
         components = self.parser.parse(netlist_content)
         
-        # 2. Process each component
-        fmeda_rows = []
-        for component in components:
-            # Calculate base FIT rate
-            fit_rate = self.calculator.calculate(component, mission_profile)
-            
-            # Get failure modes from LUT or user input
-            failure_modes = self.get_failure_modes(component)
-            
-            # Process each failure mode
-            for failure_mode in failure_modes:
-                row = self._process_failure_mode(
-                    component, 
-                    failure_mode, 
-                    fit_rate,
-                    circuit_description,
-                    safety_mechanisms,
-                    safety_requirements
-                )
-                fmeda_rows.append(row)
+        # 2. For each safety requirement
+        for safety_requirement in safety_requirements:
+          fmeda_rows = []
+          # 3. Process each component
+          for component in components:
+              # Calculate base FIT rate
+              fit_rate = self.calculator.calculate(component, mission_profile)
+              
+              # Get failure modes from LUT or user input
+              failure_modes = self.get_failure_modes(component)
+              
+              # Process each failure mode
+              for failure_mode in failure_modes:
+                  row = self._process_failure_mode(
+                      component, 
+                      failure_mode, 
+                      fit_rate,
+                      circuit_description,
+                      safety_mechanisms,
+                      safety_requirement
+                  )
+                  fmeda_rows.append(row)
         
         return FMEDA(rows=fmeda_rows)
 ```
@@ -223,7 +225,7 @@ data/
 - **Subcircuits**: Role each subcircuit plays in overall functionality
 
 #### 4. Safety Configuration
-- **Safety Requirements** (max 1 for MVP):
+- **Safety Requirements** (max 3 for MVP):
   - ID (format: SE\<N>)
   - Name
   - Detailed description
@@ -410,12 +412,12 @@ class PromptManager:
           Safety Mechanism: {mechanism.name} - {mechanism.description}
           
           Determine diagnostic coverage level:
-          - 0%: No detection capability
-          - 60%: Low coverage (basic detection)
-          - 90%: Medium coverage (good detection, some gaps)
-          - 99%: High coverage (comprehensive detection)
+          - None: 0% (No detection capability)
+          - Low: 60% (basic detection)
+          - Medium: 90% (good detection, some gaps)
+          - High: 99% (comprehensive detection)
           
-          Return ONLY one of: 0%, 60%, 90%, 99%
+          Return ONLY one of: None, Low, Medium, High
           """
 
         else:
@@ -428,12 +430,12 @@ class PromptManager:
           Failure: {failure.mode} - {failure.effect}
           
           Determine diagnostic coverage level:
-          - 0%: No detection capability
-          - 60%: Low coverage (basic detection)
-          - 80%: Medium coverage (good detection, some gaps)
-          - 90%: High coverage (comprehensive detection)
+          - None: 0% (No detection capability)
+          - Low: 60% (basic detection)
+          - Medium: 80% (good detection, some gaps)
+          - High: 90% (comprehensive detection)
           
-          Return ONLY one of: 0%, 60%, 80%, 90%
+          Return ONLY one of: None, Low, Medium, High
           """
 ```
 
@@ -713,6 +715,66 @@ Slikworks FMEDA provides two default mission profiles based on the IEC 62380 sta
 | $\tau_{off}$                   | 0.942                        | 0.942                              |             |
 | $n_3$                          | 30                           | 30                                 | cycles/year |
 | $\Delta{T_3}$                  | 10                           | 10                                 | °C/cycle    |
+
+## Appendix E: Diagnostic Coverage Examples for Various Safety Mechanisms
+
+| Safety Mechanisms | Diagnostic Coverage | Aim | Description |
+| :--- | :--- | :--- | :--- |
+| **Table D.2 — E/E Systems** | | | |
+| Failure detection by on-line monitoring | Low | To detect failures by monitoring the behaviour of the system in response to the normal (on-line) operation. | Under certain conditions, failures can be detected using information about (for example) the time behaviour of the system. For example, if a switch is normally actuated and does not change state at the expected time, a failure will have been detected. It is not usually possible to localize the failure. |
+| Comparator | High | To detect, as early as possible, failures in independent hardware or software. | The output signals of independent hardware or output information of independent software, are compared cyclically or continuously by a comparator. Detected differences lead to a failure message. For instance: two processing units exchange data (including results, intermediate results and test data) reciprocally. A comparison of the data is carried out using software in each unit and detected differences lead to a failure message. |
+| Majority voter | High | To detect and mask failures in one of at least three channels. | A voting unit using the majority principle (2 out of 3, 3 out of 4, or $m$ out of $n$) is used to detect and mask failures. |
+| Dynamic principles | Medium | To detect static failures by dynamic signal processing. | A forced change of otherwise static signals (internally or externally generated) helps to detect static failures in elements. This technique is often associated with electromechanical elements. |
+| Analogue monitoring of digital signals | Low | To improve confidence in measured signals. | A binary signal is evaluated on an analogue level in order to detect illegal signal levels. |
+| Self-test by software cross exchange between two independent units | Medium | To detect, as early as possible, failures in the processing unit consisting of physical storage (for example registers) and functional units (for example, instruction decoder). | The failure detection is realised entirely by software of two or more processing units each executing additional software functions which perform self-tests (for example walking-bit pattern to test the physical storage (data and address registers) and the functional units (for example instruction decoder). The processing units exchange the results. This test provides very limited or no coverage for soft errors. |
+| **Table D.4 — Processing units** | | | |
+| Self-test by software: limited number of patterns (one channel) | Medium | To detect, as early as possible, failures in the processing unit and other sub-elements consisting of physical storage (for example, registers) or functional units (for example, instruction decoder or an EDC coder/decoder), or both, by means of software. | The failure detection is realised entirely by software which perform self-tests using a data pattern, or set of data patterns, to test the physical storage (for example, data and address registers) or the functional units (for example, the instruction decoder) or both. |
+| Self-test by software cross exchange between two independent units | Medium | To detect, as early as possible, failures in the processing unit consisting of physical storage (for example registers) and functional units (for example, instruction decoder). | The failure detection is realised entirely by software of two or more processing units each executing additional software functions which perform self-tests (for example walking-bit pattern to test the physical storage (data and address registers) and the functional units (for example instruction decoder). The processing units exchange the results. This test provides very limited or no coverage for soft errors. |
+| Self-test supported by hardware (one-channel) | Medium | To detect, as early as possible, failures in the processing unit and other sub-elements, using special hardware that increases the speed and extends the scope of failure detection. | Additional special hardware facilities support self-test functions to detect failures in the processing unit and other sub-elements (for example an EDC coder/decoder) at a gate level. The test can achieve high coverage, typically only run at the initialization or power-down of the processing unit due to its intrusive nature. Typical usage is for multiple-point fault detection. |
+| Software diversified redundancy (one hardware channel) | High | To detect, as early as possible, failures in the processing unit, by dynamic software comparison. | The design consists of two redundant diverse software implementations in one hardware channel. In some cases, using different hardware resources (e.g. different RAM, ROM memory ranges) can increase the diagnostic coverage. |
+| Reciprocal comparison by software | High | To detect, as early as possible, failures in the processing unit, by dynamic software comparison. | Two processing units exchange data (including results, intermediate results and test data) reciprocally. A comparison of the data is carried out using software in each unit and detected differences lead to a failure message (see Figure D.3). This approach allows for hardware and software diversity if different processor types are used as well as separate algorithm designs, code and compilers. |
+| HW redundancy (e.g. dual core lockstep, asymmetric redundancy, coded processing) | High | To detect, as early as possible, failures in the processing unit, by step-by-step comparison of internal or external results or both produced by two processing units operating in lockstep. | In one version of this type of diagnostic technique, the Dual Core Lockstep, two symmetrical processing units are contained on one die... The processing units run duplicate operations in lockstep (or delayed by a fixed period) and the results are compared. Any mismatch results in an error condition and usually a reset condition. |
+| Configuration register test | High | To detect, as early as possible, failures in the configuration registers of a processing unit. Failures can be hardware related (stuck values or soft error induced bit flips) or software related (incorrect value stored or register corrupted by software error). | Configuration register settings are read and then compared to an encoding of the expected settings (e.g. a mask). If the settings do not match, the registers are reloaded with their intended value. If the error persists for a pre-determined number of checks, the fault condition is reported. |
+| Stack over/under flow detection | Low | To detect, as early as possible, stack over or under flows. | Periodically, the values are checked and if they have changed, an over or under flow is detected. A test is not needed if writes outside stack boundaries are controlled by a memory management unit. |
+| Integrated hardware consistency monitoring | High | To detect, as early as possible, illegal conditions in the processing unit. | Most processors are equipped with mechanisms that trigger hardware exceptions when errors are detected (division by zero and invalid op-codes, for example). Interrupt processing of these errors can then be used to trap these conditions to isolate the system from their effects. |
+| **Table D.5 — Analogue and digital I/O** | | | |
+| Failure detection by on-line monitoring (Digital I/O) | Low | To detect failures by monitoring the behaviour of the system in response to the normal (on-line) operation. | Under certain conditions, failures can be detected using information about (for example) the time behaviour of the system. |
+| Test pattern | High | To detect static failures (stuck-at failures) and cross-talk. | This is a dataflow-independent cyclical test of input and output units. It uses a defined test pattern to compare observations with the corresponding expected values. |
+| Code protection for digital I/O | Medium | To detect random hardware and systematic failures in the input/output dataflow. | This procedure protects the input and output information from both systematic and random hardware failures. Code protection gives dataflow-dependent failure detection of the input and output units, based on information redundancy, or time redundancy, or both. |
+| Multi-channel parallel output | Medium | To detect random hardware failures (stuck-at failures), failures caused by external influences, timing failures, addressing failures, drift failures, and transient failures. | This is a dataflow-dependent multi-channel parallel output with independent comparators for the detection of random hardware failures. |
+| Monitored outputs | High | To detect individual failures, failures caused by external influences, timing failures, addressing failures, drift failures (for analogue signals) and transient failures. | This is a dataflow-dependent comparison of outputs with independent inputs to ensure compliance with a defined tolerance range (time, value). |
+| Input comparison/voting (1oo2, 2oo3 or better redundancy) | High | To detect individual failures, failures caused by external influences, timing failures, addressing failures, drift failures (for analogue signals), and transient failures. | This is a dataflow-dependent comparison of independent inputs to ensure compliance with a defined tolerance range (time, value). There will be 1 out of 2, 2 out of 3, or better redundancy. |
+| **Table D.6 — Communication bus (serial, parallel)** | | | |
+| One-bit hardware redundancy | Low | To detect each odd-bit failure, i.e. 50 % of all the possible bit failures in the data stream. | The communication bus is extended by one line (bit) and this additional line (bit) is used to detect failures by parity checking. |
+| Multi-bit hardware redundancy | Medium | To detect failures during the communication on a bus and in serial transmission links. | The communication bus is extended by two or more lines and these additional lines are used in order to detect failures by using block codes (e.g. Hamming code, CRC, Low Density Parity Check code). |
+| Read back of sent message | Medium | To detect failures in bus communication. | The transmitter reads back its sent message from the bus and compares it with the original message. |
+| Complete hardware redundancy | High | To detect failures during the communication by comparing the signals on two buses. | The bus is duplicated and the additional lines are used to detect failures. |
+| Inspection using test patterns | High | To detect static failures (stuck-at failure) and cross-talk. | This is a dataflow-independent cyclical test of data paths. It uses a defined test pattern to compare observations with the corresponding expected values. |
+| Transmission redundancy | Medium | To detect transient failures in bus communication. | The information is transferred several times in sequence. The technique is only effective in detecting transient failures. |
+| Information redundancy | Medium | To detect failures in bus communication. | Data is transmitted in blocks, together with a calculated checksum or CRC (cyclic redundancy check) for each block. The receiver then re-calculates the checksum of the received data and compares the result with the received checksum. |
+| Frame counter | Medium | To detect frame losses. A frame is a coherent set of data sent from one controller to other controller(s). The unique frame is identified by a message ID. | Each unique safety-related frame includes a counter as part of the message which is transmitted on the bus. The counter is then incremented (with roll-over) during the creation of each successive frame transmitted. |
+| Timeout monitoring | Medium | To detect loss of data between the sending node and the receiving node. | The receiver monitors each expected safety-related message ID for time between the receipt of valid frames with this message ID. A failure would be indicated by too long a period elapsing between messages. |
+| Combination of information redundancy, frame counter and timeout counter | High | | |
+| **Table D.7 — Power supply** | | | |
+| Voltage or current control (input) | Low | To detect as soon as possible wrong behaviour of input current or voltage values. | Monitoring of input voltage or current. |
+| Voltage or current control (output) | High | To detect as soon as possible wrong behaviour of output current or voltage values. | Monitoring of output voltage or current. |
+| **Table D.8 — Programme sequence monitoring/Clock** | | | |
+| Watchdog with separate time base without time-window | Low | To monitor the behaviour and the plausibility of the programme sequence. | External timing elements with a separate time base (for example, watchdog timers) are periodically triggered to monitor the processor’s behaviour and the plausibility of the programme sequence. The watchdog is not triggered at a fixed period, but a maximum interval is specified. |
+| Watchdog with separate time base and time-window | Medium | To monitor the behaviour and the plausibility of the programme sequence. | External timing elements with a separate time base (for example watchdog timers) are periodically triggered to monitor the processor's behaviour and the plausibility of the programme sequence. It is important that the re-triggering points are correctly placed in the programme (e.g. not in an interrupt service routine). |
+| Logical monitoring of programme sequence | Medium | To monitor the correct sequence of the individual programme sections. | Monitoring the correct sequence of the individual programme sections is monitored using software (counting procedure, key procedure) or using external monitoring facilities. |
+| Combination of temporal and logical monitoring of programme sequence | High | To monitor the behaviour and the correct sequence of the individual programme sections. | A temporal facility (for example a watchdog timer) monitoring the programme sequence is retriggered only if the sequence of the programme sections is also executed correctly. This is a combination of the technique in D.2.7.3 and either D.2.7.1 or D.2.7.2. |
+| Combination of temporal and logical monitoring of programme sequences with time dependency | High | To monitor the behaviour, correct sequencing and the execution time interval of the individual programme sections. | A Programme Flow Monitoring strategy is implemented where software update points are expected to occur within a relative time window. The PFM sequence result and time calculation are monitored by external monitoring facilities. |
+| **Table D.9 — Sensors** | | | |
+| Failure detection by on-line monitoring | Low | To detect failures by monitoring the behaviour of the system in response to the normal (on-line) operation. | Under certain conditions, failures can be detected using information about (for example) the time behaviour of the system. |
+| Test pattern | High | To detect static failures (stuck-at failures) and cross-talk. | This is a dataflow-independent cyclical test of input and output units. It uses a defined test pattern to compare observations with the corresponding expected values. |
+| Input comparison/voting (1oo2, 2oo3 or better redundancy) | High | To detect individual failures, failures caused by external influences, timing failures, addressing failures, drift failures (for analogue signals), and transient failures. | This is a dataflow-dependent comparison of independent inputs to ensure compliance with a defined tolerance range (time, value). There will be 1 out of 2, 2 out of 3, or better redundancy. |
+| Sensor valid range | Low | To detect sensor shorts to ground or power, and some open circuits. | Limit valid reading to the middle part of the sensor electrical range. If a sensor reading is in an invalid region, this indicates an electrical problem with the sensor such as a short to power or to ground. |
+| Sensor correlation | Medium | To detect sensor-in-range drifts, offsets, or other errors using a redundant sensor. | Comparison of two identical or similar sensors to detect in-range failures such as drifts, offsets, or stuck-at failures. |
+| Sensor rationality check | High | To detect sensor-in-range drifts, offsets, or other errors using multiple diverse sensors. | Comparison of two (or more) sensors measuring different properties to detect in-range failures such as drifts, offsets, or stuck-at failures. The sensor measurements are converted to equivalent values using a model to provide values that can be compared. |
+| **Table D.10 — Actuators** | | | |
+| Failure detection by on-line monitoring | Low | To detect failures by monitoring the behaviour of the system in response to the normal (on-line) operation. | Under certain conditions, failures can be detected using information about (for example) the time behaviour of the system. |
+| Test pattern | High | To detect static failures (stuck-at failures) and cross-talk. | This is a dataflow-independent cyclical test of input and output units. It uses a defined test pattern to compare observations with the corresponding expected values. |
+| Monitoring (i.e. coherence control) | High | To detect the incorrect operation of an actuator. | The operation of the actuator is monitored. |
 
 
 ---
